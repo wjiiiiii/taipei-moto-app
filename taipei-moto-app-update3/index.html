@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F8076">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>台北騎行小幫手（示範）</title>
+<link rel="stylesheet" href="leaflet.css">
+<style>
+  :root { --bg:#F6F8FA; --card:#fff; --ink:#1F2937; --muted:#5B6B83; --line:#E3E8EF; --navy:#1F3A5F;
+    --aqua:#2A9D8F; --aqua-deep:#1F8076; --aqua-soft:#E3F4F2; --aqua-ink:#0F6E64;
+    --blue-soft:#E6F0FA; --blue-ink:#1D4F86; --violet-soft:#EFEAFB; --violet-ink:#4F3A94; --pink-soft:#FCE8F0; --pink-ink:#98285A;
+    --ok-soft:#E4F4EA; --ok-ink:#1E6B3C; --mid-soft:#FCF1D9; --mid-ink:#7A5200; --bad-soft:#FCE7E7; --bad-ink:#9B2222; }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:#E9EEF3; color:var(--ink); font:16px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; }
+  button, input, select { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  :focus-visible { outline:3px solid var(--aqua); outline-offset:2px; }
+  .app { max-width:440px; margin:0 auto; min-height:100vh; min-height:100dvh; background:var(--bg); display:flex; flex-direction:column; position:relative; }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:calc(12px + env(safe-area-inset-top)) 16px 6px; }
+  .brand { font-weight:700; font-size:17px; color:var(--navy); }
+  .net { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--line); border-radius:999px; padding:3px 10px; }
+  .net i { width:8px; height:8px; border-radius:50%; background:#9AA5B5; display:inline-block; }
+  .net.ok i { background:#2F8F55; }
+  main { flex:1; padding:6px 16px 24px; min-width:0; }
+  h1 { font-size:23px; line-height:1.3; margin:4px 0 2px; color:var(--navy); }
+  h2 { font-size:18px; margin:0; color:var(--navy); }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 8px; }
+  .label { font-size:14px; font-weight:700; color:var(--navy); margin:14px 0 6px; display:flex; align-items:center; gap:6px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px; }
+  .small { font-size:13px; color:var(--muted); }
+  .modes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+  .mode { min-height:80px; border:2px solid var(--line); background:var(--card); border-radius:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:6px; }
+  .mode .em { font-size:28px; line-height:1.1; }
+  .mode[aria-pressed="true"] { border-color:var(--aqua-deep); background:var(--aqua-soft); color:var(--aqua-ink); font-weight:700; }
+  .note { margin-top:8px; font-size:13px; color:var(--mid-ink); background:var(--mid-soft); border-radius:12px; padding:8px 10px; }
+  select, input[type=time], input[type=search] { width:100%; min-height:52px; border:2px solid var(--line); border-radius:16px; background:#fff; padding:0 14px; }
+  .presets { display:flex; gap:8px; overflow-x:auto; padding:2px 0 6px; scroll-snap-type:x proximity; }
+  .preset { flex:0 0 auto; scroll-snap-align:start; border:1px solid var(--line); background:#fff; border-radius:999px; min-height:44px; padding:0 14px; font-size:14px; max-width:78vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; font-size:13px; font-weight:500; line-height:1.4; border:0; }
+  .c-aqua { background:var(--aqua-soft); color:var(--aqua-ink); } .c-blue { background:var(--blue-soft); color:var(--blue-ink); }
+  .c-violet { background:var(--violet-soft); color:var(--violet-ink); } .c-pink { background:var(--pink-soft); color:var(--pink-ink); }
+  .c-gray { background:#EEF1F5; color:var(--muted); }
+  .risk-低 { background:var(--ok-soft); color:var(--ok-ink); } .risk-中 { background:var(--mid-soft); color:var(--mid-ink); } .risk-高 { background:var(--bad-soft); color:var(--bad-ink); }
+  button.chip { min-height:40px; padding:0 14px; font-size:14px; }
+  .pick { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 8px 0 14px; border-radius:999px; background:#fff; border:1px solid var(--line); font-size:15px; }
+  .pick button { border:0; background:#EEF1F5; border-radius:50%; width:28px; height:28px; padding:0; color:var(--muted); }
+  .add { min-height:44px; padding:0 16px; border-radius:999px; border:2px dashed #B9C3D0; background:transparent; color:var(--muted); font-size:15px; }
+  .btn { min-height:52px; border:0; border-radius:16px; font-weight:700; padding:0 18px; }
+  .btn.primary { background:var(--aqua-deep); color:#fff; width:100%; font-size:17px; }
+  .btn.ghost { background:#fff; border:2px solid var(--line); color:var(--navy); }
+  .cta { position:sticky; bottom:calc(64px + env(safe-area-inset-bottom)); padding:8px 0 0; margin-top:10px; background:var(--bg); }
+  .tabs { position:sticky; bottom:0; display:grid; grid-template-columns:repeat(3,1fr); background:#fff; border-top:1px solid var(--line); padding:6px 8px calc(6px + env(safe-area-inset-bottom)); z-index:5; }
+  .tabs button { border:0; background:transparent; min-height:52px; border-radius:14px; font-size:12px; color:var(--muted); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; }
+  .tabs button span { font-size:22px; line-height:1.2; }
+  .tabs button[aria-current="page"] { color:var(--aqua-ink); font-weight:700; background:var(--aqua-soft); }
+  .seg { display:flex; background:#E9EEF3; border-radius:14px; padding:4px; gap:4px; }
+  .seg button { flex:1; min-height:44px; border:0; border-radius:11px; background:transparent; font-weight:500; min-width:0; }
+  .seg button[aria-pressed="true"] { background:#fff; font-weight:700; color:var(--navy); }
+  .bubble { background:var(--aqua-soft); color:var(--aqua-ink); border-radius:18px; padding:12px 14px; display:flex; gap:10px; font-size:15px; margin:12px 0; }
+  .sum { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0 4px; }
+  .sum b { font-size:22px; color:var(--navy); }
+  .tl { position:relative; padding-left:36px; display:flex; flex-direction:column; gap:12px; margin-top:12px; }
+  .tl::before { content:""; position:absolute; left:11px; top:12px; bottom:12px; border-left:3px solid #D5DDE7; }
+  .stop { position:relative; min-width:0; }
+  .dot { position:absolute; left:-36px; top:1px; width:26px; height:26px; border-radius:50%; background:var(--navy); color:#fff; font-size:13px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .stop h3 { margin:0; font-size:17px; overflow-wrap:anywhere; }
+  .leg { width:100%; text-align:left; background:#fff; border:1px solid var(--line); border-radius:16px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:56px; }
+  .leg .go { color:var(--muted); font-size:13px; }
+  .strip { display:flex; gap:8px; flex-wrap:wrap; margin-top:2px; }
+  .warn { background:var(--mid-soft); color:var(--mid-ink); border-radius:18px; padding:12px 14px; margin-top:14px; }
+  .warn .btn { background:#fff; color:var(--mid-ink); border:2px solid #E9C779; min-height:56px; width:100%; margin-top:8px; text-decoration:none; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:15px; line-height:1.35; padding:6px 12px; text-align:center; }
+  .warn .btn small { font-weight:400; font-size:13px; }
+  .row { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+  .item { background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px; margin-bottom:10px; }
+  .item h4 { margin:0 0 2px; font-size:16px; overflow-wrap:anywhere; }
+  .item a { color:var(--navy); font-weight:700; font-size:14px; }
+  .ex { display:flex; gap:12px; align-items:flex-start; }
+  .ex .em { font-size:28px; line-height:1.2; }
+  .ex > div { min-width:0; flex:1; }
+  .bar { height:6px; background:#EEF1F5; border-radius:3px; margin-top:6px; overflow:hidden; } .bar i { display:block; height:100%; background:var(--aqua); }
+  .backdrop { position:fixed; inset:0; background:rgba(15,23,42,.45); opacity:0; transition:opacity .2s; z-index:20; }
+  .backdrop.on { opacity:1; }
+  .sheet { position:fixed; left:50%; bottom:0; width:100%; max-width:440px; transform:translate(-50%,100%); background:var(--bg); border-radius:24px 24px 0 0; max-height:88vh; max-height:88dvh; display:flex; flex-direction:column; z-index:21; transition:transform .24s ease; }
+  .sheet.on { transform:translate(-50%,0); }
+  .grab { width:44px; height:5px; border-radius:3px; background:#CBD3DE; margin:8px auto 0; }
+  .sheet-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 16px 8px; }
+  .sheet-head h2 { font-size:18px; overflow-wrap:anywhere; }
+  .x { border:0; background:#E9EEF3; border-radius:50%; width:44px; height:44px; font-size:16px; flex:0 0 auto; }
+  .sheet-body { overflow:auto; padding:4px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .routesvg { width:100%; height:auto; background:#EEF2F6; border-radius:14px; display:block; margin:10px 0; }
+  .err { background:var(--bad-soft); color:var(--bad-ink); border-radius:14px; padding:10px 12px; font-size:14px; }
+  .toast { position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--navy); color:#fff; padding:10px 16px; border-radius:999px; font-size:14px; z-index:30; max-width:90vw; }
+  .noscroll { overflow:hidden; }
+  details { margin-top:10px; } summary { min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:700; color:var(--navy); }
+  ul.plain { margin:6px 0 0; padding-left:20px; } ul.plain li { margin:6px 0; }
+  @media (prefers-reduced-motion: reduce) { .sheet, .backdrop { transition:none; } }
+  @media (min-width:480px) { body { padding:16px 0; } .app { min-height:calc(100vh - 32px); border-radius:28px; box-shadow:0 8px 40px rgba(31,58,95,.15); overflow:hidden; } .cta, .tabs { position:sticky; } }
+  .mapbox { height:240px; border-radius:16px; overflow:hidden; border:1px solid var(--line); margin:10px 0 4px; background:#EEF2F6; position:relative; z-index:0; isolation:isolate; }
+  .mapbox.sm { height:190px; }
+  .pin { width:30px; height:30px; border-radius:50%; background:var(--navy); color:#fff; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; }
+  .pin.food { background:#D6477F; } .pin.bike { background:#1E88C9; }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--muted); margin:2px 0 10px; }
+  .legend i { display:inline-block; width:18px; height:5px; border-radius:3px; vertical-align:middle; margin-right:4px; }
+  .meal { border-left:6px solid #D6477F; }
+  .foodrow { background:#fff; border:1px solid var(--line); border-radius:16px; padding:10px 12px; margin-bottom:10px; }
+  .foodrow .chips { margin:8px 0; }
+  .fchip { min-height:40px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:#fff; font-size:15px; }
+  .fchip[aria-pressed="true"] { background:var(--pink-soft); border-color:#D6477F; color:var(--pink-ink); font-weight:700; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top"><div class="brand">🛵 台北騎行小幫手</div><div class="net" id="net" role="status"><i></i><span>連線中…</span></div></header>
+  <main id="view"></main>
+  <nav class="tabs" aria-label="主選單">
+    <button data-tab="plan"><span aria-hidden="true">🧭</span>規劃</button>
+    <button data-tab="explore"><span aria-hidden="true">✨</span>探索</button>
+    <button data-tab="about"><span aria-hidden="true">ℹ️</span>說明</button>
+  </nav>
+</div>
+<div id="layer"></div>
+<script src="leaflet.js"></script>
+<script src="engine.js"></script>
+<script>
+const OFFLINE = null;   // 正式版：不再內嵌離線資料，計算由 engine.js 在瀏覽器內完成
+const PRESETS = [{"name": "南港出發・故宮＋北投溫泉＋大稻埕", "start": "南港車站", "t": "09:00", "spots": ["國立故宮博物院", "新北投溫泉區", "大稻埕"]}, {"name": "午後・士林官邸＋貓空＋歷史博物館", "start": "台北車站", "t": "13:00", "spots": ["士林官邸", "貓空纜車", "國立歷史博物館"]}, {"name": "夜遊・饒河＋華西街夜市＋關渡宮", "start": "台北車站", "t": "18:00", "spots": ["饒河街觀光夜市", "華西街觀光夜市", "關渡宮"]}];
+const $ = (s, r = document) => r.querySelector(s);
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || (v === false && k.indexOf('aria-') !== 0)) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else if (k.indexOf('aria-') === 0) e.setAttribute(k, String(v));
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return e;
+}
+function pref(k, d) { try { const v = localStorage.getItem('moto_' + k); return v === null ? d : v; } catch (e) { return d; } }
+function setPref(k, v) { try { localStorage.setItem('moto_' + k, v); } catch (e) {} }
+
+let PLACES = [], OFFLINE_MODE = false, LAST_FAIL = 0;
+const S = { food: { lunch: '', dinner: '' }, mealsCache: {}, mealPick: {}, routeCache: {}, tab: 'plan', view: 'form', mode: pref('mode', '都可以'), start: null, stops: [], time: '09:00', result: null, planIdx: 0, dining: {}, hinted: true };
+const byId = id => PLACES.find(p => p.id === id) || {};
+const nameOf = id => byId(id).name || id;
+const slotIdx = t => { const h = parseInt((t || '12:00').split(':')[0], 10); return h < 6 ? 0 : h < 9 ? 1 : h < 12 ? 2 : h < 14 ? 3 : h < 18 ? 4 : h < 21 ? 5 : 6; };
+const addMin = (t, m) => { const [h, mm] = t.split(':').map(Number); const x = (h * 60 + mm + Math.round(m)) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+const gmaps = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+const transitUrl = (a, b) => `https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=transit`;
+const fmtViews = v => v >= 10000 ? Math.round(v / 10000) + ' 萬' : String(v);
+
+let API_FROM_URL = '';
+try { API_FROM_URL = (new URLSearchParams(location.search).get('api') || '').trim().replace(/\/$/, ''); } catch (e) {}
+function base() { if (API_FROM_URL) return API_FROM_URL; const s = pref('apiBase', ''); if (s) return s; return location.protocol.indexOf('http') === 0 ? '' : 'http://localhost:8000'; }
+function headers(json) { const h = {}; if (json) h['Content-Type'] = 'application/json'; const k = pref('apiKey', ''); if (k) h['X-API-Key'] = k; return h; }
+const USE_ENGINE = () => !API_FROM_URL && !pref('apiBase', '') && typeof Engine !== 'undefined';
+function setNet(txt) { const n = $('#net'); n.className = 'net ' + (OFFLINE_MODE ? '' : 'ok'); n.querySelector('span').textContent = txt || (OFFLINE_MODE ? '離線示範' : (USE_ENGINE() ? '網頁內計算' : '已連線')); }
+function apiError(j, status) { if (j && typeof j.detail === 'string') return j.detail; if (j && Array.isArray(j.detail)) return '選擇的內容不符合規則，請檢查地點數量（要 2～4 個）。'; return '伺服器回應 ' + status; }
+
+function offlineCall(path, opts) {
+  if (path === '/places') return OFFLINE.places;
+  if (path.startsWith('/plans')) {
+    const b = JSON.parse(opts.body || '{}');
+    const rec = OFFLINE.plans[[b.start, [...b.stops].sort().join(','), b.depart, b.dwell_min].join('|')];
+    if (!rec) throw new Error('離線示範只有 3 個範例行程（要用範例的出發時間）。請按「試試看」的範例，或啟動 API 後再自由選擇。');
+    return JSON.parse(JSON.stringify(rec));
+  }
+  if (path.startsWith('/dining')) {
+    const q = new URLSearchParams(path.split('?')[1]);
+    const rec = q.get('corridor_m') === '150' && OFFLINE.dining[q.get('stops') + '|' + q.get('kind')];
+    if (!rec) throw new Error('離線示範只收錄範例行程的順路店家。請啟動 API。');
+    return JSON.parse(JSON.stringify(rec));
+  }
+  if (path.startsWith('/route')) {
+    const q = new URLSearchParams(path.split('?')[1]);
+    const rec = q.get('weekend') === '0' && q.get('rain') === '0' && OFFLINE.routes[q.get('from_id') + '|' + q.get('to_id') + '|' + slotIdx(q.get('time'))];
+    if (!rec) throw new Error('離線示範只收錄範例行程的路線（平日、沒下雨）。請啟動 API。');
+    return JSON.parse(JSON.stringify(rec));
+  }
+  throw new Error('離線示範沒有這項資料（停車需要即時連線）。請啟動 API，並在有網路的電腦上使用。');
+}
+async function call(path, opts = {}) {
+  if (USE_ENGINE()) { try { return await Engine.call(path, opts); } catch (e) { throw new Error(e.message || '計算失敗'); } }
+  let r, j = null;
+  if (OFFLINE && OFFLINE_MODE && Date.now() - LAST_FAIL < 30000) return offlineCall(path, opts);
+  try {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 7000);
+    r = await fetch(base() + path, { ...opts, headers: headers(!!opts.body), signal: ctl.signal });
+    clearTimeout(tm);
+    try { j = await r.json(); } catch (e) { j = null; }
+    if (!r.ok && j === null) throw new Error('no api');
+    OFFLINE_MODE = false; setNet();
+  } catch (e) {
+    if (OFFLINE && (e.message === 'no api' || e.name === 'AbortError' || e instanceof TypeError)) { OFFLINE_MODE = true; LAST_FAIL = Date.now(); setNet(); return offlineCall(path, opts); }
+    throw new Error('連不上 API，請確認它有啟動。');
+  }
+  if (!r.ok) throw new Error(apiError(j, r.status));
+  return j;
+}
+
+let toastTm;
+function toast(msg) { const old = $('.toast'); if (old) old.remove(); const t = el('div', { class: 'toast', role: 'status' }, msg); document.body.append(t); clearTimeout(toastTm); toastTm = setTimeout(() => t.remove(), 2400); }
+function riskChip(level) { const g = { '低': '✓', '中': '!', '高': '▲' }[level] || '·'; return el('span', { class: 'chip risk-' + level }, g + ' ' + level + '風險'); }
+
+let sheetCtl = null;
+function openSheet(title, build) {
+  if (sheetCtl) sheetCtl.close(true);
+  const layer = $('#layer'), body = el('div', { class: 'sheet-body' });
+  const back = el('div', { class: 'backdrop', onclick: () => close() });
+  const sheet = el('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, el('div', { class: 'grab' }),
+    el('div', { class: 'sheet-head' }, el('h2', {}, title), el('button', { class: 'x', 'aria-label': '關閉', onclick: () => close() }, '✕')), body);
+  layer.append(back, sheet); document.documentElement.classList.add('noscroll');
+  requestAnimationFrame(() => { back.classList.add('on'); sheet.classList.add('on'); });
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  function close(now) {
+    document.removeEventListener('keydown', onKey); sheetCtl = null; document.documentElement.classList.remove('noscroll');
+    if (now) { back.remove(); sheet.remove(); return; }
+    back.classList.remove('on'); sheet.classList.remove('on'); setTimeout(() => { back.remove(); sheet.remove(); }, 240);
+  }
+  sheetCtl = { close, body };
+  build(body, close);
+  return sheetCtl;
+}
+const loading = txt => el('p', { class: 'small' }, txt || '查詢中…');
+const showErr = (box, msg) => box.replaceChildren(el('div', { class: 'err', role: 'alert' }, msg));
+
+function render() {
+  killMaps();
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
+  const v = $('#view'); v.replaceChildren();
+  if (S.tab === 'plan') (S.view === 'result' && S.result ? renderResult : renderForm)(v);
+  else if (S.tab === 'explore') renderExplore(v);
+  else renderAbout(v);
+  window.scrollTo(0, 0);
+}
+
+// ---------- 地圖（Leaflet + OpenStreetMap 底圖；沒有網路時底圖空白，但標記與路線仍會顯示） ----------
+let MAPS = [];
+function killMaps() { MAPS.forEach(m => { m._dead = true; try { m.remove(); } catch (e) {} }); MAPS = []; }
+const RISKCOL = { '低': '#2F8F55', '中': '#C98A12', '高': '#D14343' };
+const pinIcon = (txt, cls) => L.divIcon({ className: '', html: `<div class="pin ${cls || ''}">${txt}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+function makeMap(box) {
+  if (box._leaflet_id) return null;
+  const m = L.map(box, { zoomControl: true, scrollWheelZoom: false, attributionControl: true }).setView([25.05, 121.54], 12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap 貢獻者' }).addTo(m);
+  MAPS.push(m); return m;
+}
+function homeMap(box) {
+  if (typeof L === 'undefined' || !box.isConnected) return;
+  const m = makeMap(box); if (!m) return; const ids = [S.start, ...S.stops].filter(Boolean), pts = [];
+  ids.forEach((id, i) => { const p = byId(id); if (!p.lat) return; pts.push([p.lat, p.lng]); L.marker([p.lat, p.lng], { icon: pinIcon(i === 0 ? '起' : String(i)), keyboard: false }).bindTooltip(p.name).addTo(m); });
+  if (pts.length > 1) L.polyline(pts, { color: '#8A97A8', weight: 3, dashArray: '6 6' }).addTo(m);
+  if (pts.length) m.fitBounds(pts, { padding: [28, 28], maxZoom: 15, animate: false });
+}
+async function resultMap(box, p, mealsRes) {
+  if (typeof L === 'undefined' || !box.isConnected) return;
+  const m = makeMap(box); if (!m) return; const bike = S.rmode === '腳踏車', all = [];
+  const ids = [p.legs[0].from_id, ...p.legs.map(l => l.to_id)];
+  ids.forEach((id, i) => { const q = byId(id); all.push([q.lat, q.lng]); L.marker([q.lat, q.lng], { icon: pinIcon(i === 0 ? '起' : String(i)), keyboard: false }).bindTooltip(q.name).addTo(m); });
+  const dash = L.polyline(all, { color: '#8A97A8', weight: 3, dashArray: '6 6' }).addTo(m); m.fitBounds(all, { padding: [28, 28], animate: false });
+  if (mealsRes) mealsRes.meals.forEach(ml => { const it = ml.items[S.mealPick[ml.type] || 0] || ml.items[0]; if (it) { all.push([it.lat, it.lng]); L.marker([it.lat, it.lng], { icon: pinIcon(ml.type === 'lunch' ? '🍜' : '🍲', 'food'), keyboard: false }).bindTooltip(`${ml.label}：${it.name}`).addTo(m); } });
+  let drawn = 0;
+  for (let i = 0; i < p.legs.length; i++) {
+    const l = p.legs[i], key = `${bike ? 'b' : 'm'}|${l.from_id}|${l.to_id}|${l.departs}`;
+    try {
+      const j = S.routeCache[key] || (S.routeCache[key] = await call(bike ? `/bikeroute?from_id=${l.from_id}&to_id=${l.to_id}&time=${l.departs}&weekend=0&rain=0&max_points=200` : `/route?from_id=${l.from_id}&to_id=${l.to_id}&time=${l.departs}&weekend=0&rain=0&max_points=200`));
+      if (m._dead) return;
+      const r = j.routes[1] || j.routes[0];
+      L.polyline(r.path, { color: bike ? '#1E88C9' : RISKCOL[l.risk_level] || '#1F3A5F', weight: 6, opacity: .9, lineJoin: 'round' }).addTo(m).bindTooltip(`${l.from} → ${l.to}`);
+      r.path.forEach(q => all.push(q)); drawn++;
+      if (bike) { [['借', j.borrow], ['還', j.giveback]].forEach(([lab, s]) => L.marker([s.lat, s.lng], { icon: pinIcon(lab, 'bike'), keyboard: false }).bindTooltip(`${lab}車：${s.name}`).addTo(m)); }
+      else (j.routes[0].top_junctions || []).slice(0, 1).forEach(t => L.circleMarker([t.lat, t.lng], { radius: 9, color: '#222', weight: 3, fill: false }).addTo(m).bindTooltip('最快路線的高風險路口：' + t.name));
+      if (drawn === 1) dash.remove();
+      if (!m._dead) m.fitBounds(all, { padding: [28, 28], animate: false });
+    } catch (e) { if (m._dead) return; }
+  }
+}
+const FOOD_SUGGEST = { lunch: ['牛肉麵', '滷肉飯', '便當', '小籠包', '拉麵', '義大利麵', '餃子', '素食', '小吃'], dinner: ['火鍋', '燒肉', '熱炒', '日式料理', '牛排', '小吃', '拉麵', '義大利麵'] };
+function foodBlock() {
+  const row = (type, title, em, hint) => el('div', { class: 'foodrow' },
+    el('div', { class: 'row' }, el('b', {}, `${em} ${title}`), el('span', { class: 'small' }, hint)),
+    el('div', { class: 'chips' }, FOOD_SUGGEST[type].map(c => el('button', { class: 'fchip', 'aria-pressed': S.food[type] === c, onclick: () => { S.food[type] = S.food[type] === c ? '' : c; render(); } }, c))),
+    el('input', { type: 'search', value: S.food[type], placeholder: '或自己輸入想吃的（例如：鹽酥雞）', 'aria-label': title + '想吃什麼', style: 'min-height:46px', onchange: e => { S.food[type] = e.target.value.trim(); render(); } }));
+  return el('div', {}, row('lunch', '午餐', '🍜', '11:30～13:30'), row('dinner', '晚餐', '🍲', '17:30～20:30'),
+    el('p', { class: 'small', style: 'margin:0' }, '不選就不安排。行程有經過用餐時間，我才會把店排進路線；只比對店名，可能漏掉沒收錄的店。'));
+}
+function mealKey(p) { return `${S.rmode}|${S.planIdx}|${S.food.lunch}|${S.food.dinner}|${S.time}`; }
+function loadMeals(p, key) {
+  S.mealsCache[key] = 'loading';
+  const stops = [p.legs[0].from_id, ...p.legs.map(l => l.to_id)], meals = [];
+  if (S.food.lunch) meals.push({ type: 'lunch', text: S.food.lunch }); if (S.food.dinner) meals.push({ type: 'dinner', text: S.food.dinner });
+  call('/meals', { method: 'POST', body: JSON.stringify({ stops, legs: p.legs.map(l => ({ departs: l.departs, minutes: l.minutes })), meals }) })
+    .then(r => { S.mealsCache[key] = r; }).catch(e => { S.mealsCache[key] = { meals: [], skipped: [{ label: '美食', reason: e.message }], delay_by_leg: p.legs.map(() => 0), total_delay_min: 0, notes: [] }; })
+    .finally(() => { if (S.tab === 'plan' && S.view === 'result' && mealKey(S.result.plans[S.planIdx]) === key) render(); });
+}
+function mealCard(m, stopName) {
+  const k = (S.mealPick[m.type] || 0) % m.items.length, it = m.items[k];
+  return el('div', { class: 'item meal' },
+    el('div', { class: 'row' }, el('h4', {}, `${m.type === 'lunch' ? '🍜 午餐' : '🍲 晚餐'}：${it.name}`), m.items.length > 1 ? el('button', { class: 'chip c-pink', onclick: () => { S.mealPick[m.type] = k + 1; render(); } }, '換一家') : null),
+    el('div', { class: 'small' }, `想吃「${m.text}」・${it.start} 開始` + (m.kind === 'on_leg' ? `・約 ${m.delay_min} 分・離路線 ${it.off_route_m} 公尺` : `・在「${stopName}」附近（約 ${it.off_route_m} 公尺），算在停留時間內`)),
+    el('a', { href: gmaps(it.name + ' ' + it.lat + ',' + it.lng), target: '_blank', rel: 'noopener' }, '看評價與營業時間'));
+}
+
+function applyPreset(p) {
+  const nm = n => (PLACES.find(x => x.name === n) || {}).id;
+  S.start = nm(p.start); S.stops = p.spots.map(nm).filter(Boolean); S.time = p.t; S.hinted = false; render();
+}
+function renderForm(v) {
+  const starts = PLACES.filter(p => p.kind === '出發點');
+  const modeTile = (key, em, text) => el('button', { class: 'mode', 'aria-pressed': S.mode === key, onclick: () => { S.mode = key; setPref('mode', key); render(); } }, el('span', { class: 'em', 'aria-hidden': 'true' }, em), text);
+  v.append(el('h1', {}, '想怎麼玩台北？'), el('p', { class: 'sub' }, '選好，我幫你排順序、看風險。'));
+  if (OFFLINE_MODE) v.append(el('div', { class: 'note' }, '目前是離線示範：只有下面 3 個範例行程可以規劃。'));
+  v.append(el('div', { class: 'label' }, '試試看'),
+    el('div', { class: 'presets' }, PRESETS.map(p => el('button', { class: 'preset', onclick: () => applyPreset(p) }, p.name))));
+  v.append(el('div', { class: 'label' }, '① 怎麼去'), el('div', { class: 'modes' }, modeTile('機車', '🛵', '機車'), modeTile('腳踏車', '🚲', '腳踏車'), modeTile('都可以', '🙌', '都可以')));
+  if (S.mode === '腳踏車') v.append(el('div', { class: 'note' }, '🚲 用 YouBike 規劃：走去借車站、騎車、再走去還車站。風險分數是用機車事故資料算的，僅供參考。'));
+  else if (S.mode === '都可以') v.append(el('div', { class: 'note' }, '🙌 先用機車排行程；每一段也能點開看「腳踏車路線」，危險路段會提醒你改搭捷運或公車。'));
+  else v.append(el('p', { class: 'small', style: 'margin:8px 0 0' }, '遇到比較危險的路段，會提醒你改搭捷運或公車。'));
+  v.append(el('div', { class: 'label' }, '② 從哪裡出發'),
+    el('select', { 'aria-label': '出發地', onchange: e => { S.start = e.target.value; } }, starts.map(p => el('option', { value: p.id, selected: p.id === S.start }, p.name))));
+  const chips = S.stops.map(id => el('span', { class: 'pick' }, (byId(id).emoji || '📍') + ' ' + nameOf(id), el('button', { 'aria-label': '移除 ' + nameOf(id), onclick: () => { S.stops = S.stops.filter(x => x !== id); render(); } }, '✕')));
+  v.append(el('div', { class: 'label' }, '③ 想去哪裡（2～4 個）'), el('div', { class: 'chips' }, chips, S.stops.length < 4 ? el('button', { class: 'add', onclick: openPicker }, '＋ 加地點') : null));
+  v.append(el('div', { class: 'mapbox sm', id: 'homemap', role: 'img', 'aria-label': '已選地點的地圖' }));
+  if (S.hinted) v.append(el('p', { class: 'small', style: 'margin:8px 0 0' }, '這是範例行程，改成你想去的地方吧。'));
+  v.append(el('div', { class: 'label' }, '④ 想吃什麼（選填）'), foodBlock());
+  v.append(el('div', { class: 'label' }, '⑤ 幾點出發'), el('input', { type: 'time', value: S.time, 'aria-label': '出發時間', onchange: e => { S.time = e.target.value || '09:00'; } }));
+  v.append(el('div', { class: 'cta' }, el('button', { class: 'btn primary', onclick: doPlan }, '🚀 幫我規劃')));
+  setTimeout(() => homeMap($('#homemap')), 0);
+}
+
+function openPicker() {
+  const spots = PLACES.filter(p => p.kind === '景點' || p.kind === '場館');
+  const cats = ['全部', ...new Set(spots.map(p => p.category).filter(Boolean))];
+  let cat = '全部', q = '';
+  openSheet('選想去的地方', (body, close) => {
+    const list = el('div'), count = el('p', { class: 'small' });
+    const draw = () => {
+      count.textContent = `已選 ${S.stops.length} / 4 個`;
+      list.replaceChildren(...spots.filter(p => (cat === '全部' || p.category === cat) && (!q || p.name.includes(q))).sort((a, b) => b.views - a.views).slice(0, 40).map(p => {
+        const on = S.stops.includes(p.id);
+        return el('button', { class: 'item', style: 'width:100%;text-align:left;' + (on ? 'border-color:var(--aqua-deep);background:var(--aqua-soft)' : ''), 'aria-pressed': on,
+          onclick: () => { if (on) S.stops = S.stops.filter(x => x !== p.id); else if (S.stops.length >= 4) { toast('最多選 4 個地方'); return; } else S.stops.push(p.id); S.hinted = false; draw(); } },
+          el('div', { class: 'ex' }, el('span', { class: 'em', 'aria-hidden': 'true' }, p.emoji || '📍'), el('div', {}, el('h4', {}, (on ? '✓ ' : '') + p.name), el('div', { class: 'small' }, p.category || '', p.tags.length ? ' ・ ' + p.tags.slice(0, 3).join('、') : ''))));
+      }));
+    };
+    body.append(el('input', { type: 'search', placeholder: '搜尋景點名稱', 'aria-label': '搜尋景點', oninput: e => { q = e.target.value.trim(); draw(); }, style: 'margin-bottom:10px' }),
+      el('div', { class: 'chips', style: 'margin-bottom:10px' }, cats.map(c => el('button', { class: 'chip ' + (c === '全部' ? 'c-aqua' : 'c-violet'), onclick: e => { cat = c; draw(); } }, c))),
+      count, list, el('button', { class: 'btn primary', style: 'margin-top:8px', onclick: () => { close(); render(); } }, '完成'));
+    draw();
+  });
+}
+
+function bikeSheet() {
+  openSheet('🚲 腳踏車準備中', (body, close) => {
+    body.append(el('p', {}, '腳踏車的事故比較少，風險要用另一套資料來算；YouBike 的站位也還沒接上。做好之後，這裡就能選了。'),
+      el('p', { class: 'small' }, '先用機車的資料幫你規劃，好嗎？'),
+      el('button', { class: 'btn primary', onclick: () => { S.mode = '機車'; setPref('mode', '機車'); close(); doPlan(); } }, '先用機車規劃'),
+      el('button', { class: 'btn ghost', style: 'width:100%;margin-top:10px', onclick: () => close() }, '我知道了'));
+  });
+}
+
+async function doPlan() {
+  if (!S.start) S.start = (PLACES.find(p => p.kind === '出發點') || {}).id;
+  if (S.stops.length < 2) { toast('至少選 2 個想去的地方'); return; }
+  const v = $('#view'); v.replaceChildren(el('h1', {}, '幫你排行程中…'), loading('正在比較每一種順序'));
+  try {
+    const j = await call('/plans', { method: 'POST', body: JSON.stringify({ start: S.start, stops: S.stops, depart: S.time, dwell_min: 60, speed_kmh: S.mode === '腳踏車' ? 12 : undefined }) });
+    S.result = j; S.rmode = S.mode; S.dining = {}; S.mealsCache = {}; S.mealPick = {}; S.view = 'result';
+    const labels = j.plans.map(p => p.label); const pick = ['最推薦', '平衡', '最安全'].find(l => labels.includes(l));
+    S.planIdx = Math.max(0, labels.indexOf(pick)); render();
+  } catch (e) { S.view = 'form'; render(); const f = $('#view'); f.prepend(el('div', { class: 'err', role: 'alert', style: 'margin-bottom:12px' }, e.message)); }
+}
+
+function tipFor(p) {
+  const worst = [...p.legs].sort((a, b) => b.risk_index - a.risk_index)[0];
+  if (!worst || worst.risk_level === '低') return '這個行程整體風險不高，照常注意安全就好。';
+  const slot = worst.slot.replace(/（.*）/, ''), types = (worst.dest_top_types || []).slice(0, 2).join('、');
+  return `最需要留意的是「${worst.from}→${worst.to}」這段（${slot}）${types ? '，那一帶常見' + types : ''}。保持車距、路口減速。`;
+}
+function renderResult(v) {
+  const r = S.result, p = r.plans[S.planIdx], first = p.legs[0];
+  v.append(el('div', { class: 'row' }, el('h1', {}, '我的行程'), el('button', { class: 'btn ghost', style: 'min-height:44px;padding:0 14px', onclick: () => { S.view = 'form'; render(); } }, '重新選')));
+  if (S.rmode === '腳踏車') v.append(el('div', { class: 'note' }, '🚲 時間以時速 12 公里估算（不含找車、還車）；順序是用地點周邊的機車事故資料排的。'));
+  if (r.plans.length > 1) v.append(el('div', { class: 'seg', role: 'group', 'aria-label': '方案' }, r.plans.map((x, i) => el('button', { 'aria-pressed': i === S.planIdx, onclick: () => { S.planIdx = i; render(); } }, x.label))));
+  const wantFood = !!(S.food.lunch || S.food.dinner), mk = mealKey(p);
+  if (wantFood && !S.mealsCache[mk]) loadMeals(p, mk);
+  const M = wantFood && S.mealsCache[mk] && S.mealsCache[mk] !== 'loading' ? S.mealsCache[mk] : null, dly = M ? M.delay_by_leg : p.legs.map(() => 0), totalDelay = M ? M.total_delay_min : 0;
+  v.append(el('div', { class: 'sum' }, el('b', {}, '約 ' + p.ride_minutes + ' 分'), el('span', { class: 'small' }, '騎乘時間・預計 ' + addMin(p.ends_at, totalDelay) + ' 結束' + (totalDelay ? `（含吃飯 ${totalDelay} 分）` : '')), riskChip(p.risk_level)));
+  v.append(el('div', { class: 'mapbox', id: 'resmap', role: 'img', 'aria-label': '行程路線地圖' }),
+    el('div', { class: 'legend' }, S.rmode === '腳踏車' ? [el('span', {}, el('i', { style: 'background:#1E88C9' }), '車道優先路線'), el('span', {}, '借／還＝YouBike 站')] : [el('span', {}, el('i', { style: 'background:#2F8F55' }), '低風險'), el('span', {}, el('i', { style: 'background:#C98A12' }), '中'), el('span', {}, el('i', { style: 'background:#D14343' }), '高'), el('span', {}, '○ 最快路線的高風險路口')], el('span', {}, '🍜🍲 用餐')));
+  if (wantFood && !M) v.append(el('div', { class: 'note' }, '正在安排吃飯…'));
+  if (M) M.skipped.forEach(s => v.append(el('div', { class: 'note' }, `${s.label}：${s.reason}`)));
+  if (p.tradeoff && p.tradeoff[0]) v.append(el('p', { class: 'small', style: 'margin:0' }, p.tradeoff[0]));
+  v.append(el('div', { class: 'bubble' }, el('span', { 'aria-hidden': 'true' }, '💡'), el('span', {}, tipFor(p))));
+
+  const planStops = [first.from_id, ...p.legs.map(l => l.to_id)].join(',');
+  const tl = el('div', { class: 'tl' });
+  tl.append(el('div', { class: 'stop' }, el('span', { class: 'dot' }, '起'), el('h3', {}, first.from), el('div', { class: 'small' }, first.departs + ' 出發')));
+  p.legs.forEach((l, i) => {
+    const sh = dly.slice(0, i).reduce((a, b) => a + b, 0), ls = sh ? { ...l, departs: addMin(l.departs, sh) } : l;
+    tl.append(el('button', { class: 'leg', 'aria-label': `${l.from} 到 ${l.to}，看路線`, onclick: () => (S.rmode === '腳踏車' ? bikeRouteSheet(ls) : routeSheet(ls)) },
+      el('span', {}, el('b', {}, Math.round(l.minutes) + ' 分鐘'), el('span', { class: 'small' }, '・' + l.km + ' 公里')), el('span', { style: 'display:flex;align-items:center;gap:8px' }, riskChip(l.risk_level), el('span', { class: 'go' }, '看路線 ›'))));
+    tl.append(el('div', { class: 'strip' },
+      el('button', { class: 'chip c-pink', onclick: () => diningSheet(planStops, i, l, 'meal') }, '🍜 順路吃飯'),
+      el('button', { class: 'chip c-pink', onclick: () => diningSheet(planStops, i, l, 'tea') }, '☕ 順路下午茶')));
+    if (M) M.meals.filter(m => m.kind === 'on_leg' && m.leg_index === i).forEach(m => tl.append(mealCard(m)));
+    tl.append(el('div', { class: 'stop' }, el('span', { class: 'dot' }, String(i + 1)), el('h3', {}, l.to), el('div', { class: 'small', style: 'margin-bottom:6px' }, addMin(l.departs, l.minutes + sh + dly[i]) + ' 到'),
+      S.rmode === '腳踏車' ? el('button', { class: 'chip c-blue', onclick: () => youbikeSheet(l.to_id, l.to) }, '🚲 附近 YouBike 站') : el('button', { class: 'chip c-blue', onclick: () => parkingSheet(l.to_id, l.to) }, '🅿️ 停車')));
+    if (M) M.meals.filter(m => m.kind === 'at_stop' && m.stop_index === i + 1).forEach(m => tl.append(mealCard(m, l.to)));
+  });
+  v.append(tl);
+  setTimeout(() => resultMap($('#resmap'), p, M), 0);
+  const highs = p.legs.filter(l => l.risk_level === '高');
+  if (highs.length) v.append(el('div', { class: 'warn' }, el('b', {}, '⚠️ 這幾段風險比較高，可以改搭大眾運輸'),
+    highs.map(l => el('a', { class: 'btn', href: transitUrl(byId(l.from_id), byId(l.to_id)), target: '_blank', rel: 'noopener' }, el('span', {}, '🚇 看大眾運輸路線'), el('small', {}, `${l.from} → ${l.to}`)))));
+  v.append(el('button', { class: 'btn ghost', style: 'width:100%;margin-top:16px', onclick: aboutRisk }, '風險是怎麼來的？'));
+}
+
+function aboutRisk() {
+  openSheet('風險是怎麼來的？', body => body.append(el('ul', { class: 'plain' },
+    el('li', {}, '用台北市 112～114 年的機車事故資料，看每個地點周邊 500 公尺出過多少事故，再和全市平均比。'),
+    el('li', {}, '這是事故「有多少」，不是「會不會出事」的機率，因為我們沒有車流量資料。'),
+    el('li', {}, '雨天、深夜的數字比較低，是因為騎的人比較少，不代表比較安全。'),
+    el('li', {}, '行程總覽的時間是直線估算；點開「看路線」才是沿著真實道路算的，所以時間會略有不同。'),
+    el('li', {}, '風險標籤不只靠顏色：✓ 低、! 中、▲ 高。'),
+    el('li', {}, '騎車時請不要看手機，出發前和停下來再看。'))));
+}
+
+function parkingSheet(id, name) {
+  const p = byId(id);
+  openSheet('🅿️ ' + name + ' 附近停車', async body => {
+    body.append(loading());
+    try {
+      const j = await call(`/parking?lat=${p.lat}&lng=${p.lng}&radius_m=500&limit=5`);
+      const src = { live: '即時資料', stale: '暫時連不上，用先前抓到的資料', snapshot: '離線快照（不是即時）', 'live-static-only': '只有基本資料，沒有即時空位' }[j.source] || j.source;
+      body.replaceChildren(el('p', { class: 'small' }, '資料狀態：' + src + (j.updated ? '・' + j.updated : '')));
+      if (!j.items.length) body.append(el('p', {}, '500 公尺內沒有符合的停車場。'));
+      j.items.forEach(i => body.append(el('div', { class: 'item' }, el('div', { class: 'row' }, el('h4', {}, i.name), el('span', { class: 'chip ' + (i.availability === '有空位' ? 'risk-低' : i.availability === '已滿' ? 'risk-高' : 'c-gray') }, i.availability)),
+        el('div', { class: 'small' }, `走路約 ${i.walk_min} 分（${i.distance_m} 公尺）・機車 ${i.available_motor === null ? '—' : i.available_motor} / ${i.total_motor} 格`), i.fee_note ? el('div', { class: 'small' }, '費率：' + i.fee_note) : null,
+        el('a', { href: gmaps(i.name + ' ' + i.lat + ',' + i.lng), target: '_blank', rel: 'noopener' }, '在 Google 地圖看'))));
+      body.append(el('p', { class: 'small' }, '只收錄登記在停管處的停車場，不含路邊停車格；實際能不能停機車、費率請以現場公告為準。'));
+    } catch (e) {
+      showErr(body, e.message);
+      body.append(el('a', { class: 'btn ghost', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px', href: gmaps(name + ' 附近 機車停車'), target: '_blank', rel: 'noopener' }, '🔎 在 Google 地圖找機車停車'));
+    }
+  });
+}
+
+function diningSheet(planStops, idx, leg, kind0) {
+  let kind = kind0;
+  openSheet(`${leg.from} → ${leg.to}`, body => {
+    const box = el('div'), seg = el('div', { class: 'seg', style: 'margin-bottom:10px', role: 'group', 'aria-label': '想找' });
+    const load = async () => {
+      seg.replaceChildren(...[['meal', '🍜 吃飯'], ['tea', '☕ 下午茶']].map(([k, t]) => el('button', { 'aria-pressed': kind === k, onclick: () => { kind = k; load(); } }, t)));
+      box.replaceChildren(loading());
+      try {
+        const key = planStops + '|' + kind;
+        const j = S.dining[key] || (S.dining[key] = await call(`/dining?stops=${planStops}&kind=${kind}&corridor_m=150`));
+        const items = j.legs[idx].items;
+        box.replaceChildren(...(items.length ? items.map(x => el('div', { class: 'item' }, el('h4', {}, x.name), el('div', { class: 'small' }, `離路線 ${x.off_route_m} 公尺・在這段路的 ${x.along_pct}% 處`), el('a', { href: gmaps(x.name + ' ' + x.lat + ',' + x.lng), target: '_blank', rel: 'noopener' }, '看評價與營業時間')))
+          : [el('p', {}, '這一段在範圍內沒有符合的店（可能只是 OpenStreetMap 沒有收錄）。')]),
+          el('p', { class: 'small' }, '店家資料來自 OpenStreetMap，沒有評價、營業時間和價格，排序只看離路線的距離。下午茶是用店名關鍵字推測的，可能不準。'));
+      } catch (e) { showErr(box, e.message); }
+    };
+    body.append(seg, box); load();
+  });
+}
+
+const RCOL = { '最快': '#D14343', '平衡': '#C98A12', '最安全': '#2F8F55' }, RW = { '最快': 9, '平衡': 6, '最安全': 4 };
+function svgEl(tag, attrs, ...kids) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); for (const k of kids) e.append(k.nodeType ? k : document.createTextNode(k)); return e; }
+function drawRoutes(j) {
+  const pts = j.routes.flatMap(r => r.path), lat0 = pts.reduce((a, p) => a + p[0], 0) / pts.length, kx = Math.cos(lat0 * Math.PI / 180);
+  const W = 400, HMAX = 420, pad = 24, xs = pts.map(p => p[1] * kx), ys = pts.map(p => -p[0]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), dx = (x1 - x0) || 1e-9, dy = (y1 - y0) || 1e-9;
+  const sc = Math.min((W - 2 * pad) / dx, (HMAX - 2 * pad) / dy), H = Math.max(200, dy * sc + 2 * pad);
+  const ox = (W - dx * sc) / 2 - x0 * sc, oy = (H - dy * sc) / 2 - y0 * sc, P = (la, lo) => [(lo * kx * sc + ox).toFixed(1), (-la * sc + oy).toFixed(1)];
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'routesvg', role: 'img', 'aria-label': '路線示意圖' });
+  j.routes.forEach(r => { if (!r.same_as) svg.append(svgEl('polyline', { points: r.path.map(p => P(p[0], p[1]).join(',')).join(' '), fill: 'none', stroke: RCOL[r.name], 'stroke-width': RW[r.name], 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: '.9' })); });
+  (j.routes[0].top_junctions || []).forEach(t => { const [x, y] = P(t.lat, t.lng); svg.append(svgEl('circle', { cx: x, cy: y, r: 7, fill: '#1F3A5F', stroke: '#fff', 'stroke-width': 2 })); });
+  [['起', j.origin], ['終', j.destination]].forEach(([lab, p]) => { const [x, y] = P(p.lat, p.lng); svg.append(svgEl('circle', { cx: x, cy: y, r: 13, fill: '#1F3A5F', stroke: '#fff', 'stroke-width': 2 }), svgEl('text', { x, y: +y + 5, 'text-anchor': 'middle', fill: '#fff', 'font-size': 13, 'font-weight': 700 }, lab)); });
+  return svg;
+}
+function routeSheet(leg) {
+  let wk = 0, rain = 0;
+  openSheet(`${leg.from} → ${leg.to}`, body => {
+    const box = el('div'), ctl = el('div');
+    const seg = (opts, get, set) => el('div', { class: 'seg', style: 'margin-bottom:8px', role: 'group' }, opts.map(([v, t]) => el('button', { 'aria-pressed': get() === v, onclick: () => { set(v); load(); } }, t)));
+    const load = async () => {
+      ctl.replaceChildren(seg([[0, '平日'], [1, '週末']], () => wk, v => { wk = v; }), seg([[0, '沒下雨'], [1, '下雨']], () => rain, v => { rain = v; }));
+      box.replaceChildren(loading());
+      try {
+        const j = await call(`/route?from_id=${leg.from_id}&to_id=${leg.to_id}&time=${leg.departs}&weekend=${wk}&rain=${rain}&max_points=200`);
+        box.replaceChildren(el('div', {}, j.routes.map(r => el('div', { class: 'item', style: `border-left:6px solid ${RCOL[r.name]}` }, el('div', { class: 'row' }, el('h4', {}, r.name + (r.same_as ? `（和「${r.same_as}」同一條）` : '')), el('b', {}, Math.round(r.minutes) + ' 分')),
+          el('div', { class: 'small' }, `${r.distance_km} 公里・風險指數 ${Math.round(r.risk_index)}（最快＝100）` + (r.name !== '最快' && !r.same_as ? `・多走 ${r.extra_km} 公里` : ''))))),
+          drawRoutes(j), el('p', { class: 'small' }, '紅＝最快、橘＝平衡、綠＝最安全，重疊的只畫一條；深藍圓點是最快路線上風險較高的路口：' + (j.routes[0].top_junctions.map(t => t.name).join('、') || '—')),
+          el('ul', { class: 'plain small' }, j.summary.map(s => el('li', {}, s))), el('p', { class: 'small' }, '風險指數是和最快路線比的相對值，不是事故機率；降幅是模型自己的指數。路線沿著真實道路算，時間會和行程總覽略有不同。'),
+          S.rmode === '都可以' ? el('button', { class: 'btn primary', style: 'width:100%;margin-bottom:10px', onclick: () => bikeRouteSheet(leg) }, '🚲 看腳踏車路線') : null,
+          el('a', { class: 'btn ghost', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none', href: transitUrl(byId(leg.from_id), byId(leg.to_id)), target: '_blank', rel: 'noopener' }, '🚇 改看大眾運輸路線'));
+      } catch (e) { showErr(box, e.message); }
+    };
+    body.append(ctl, box); load();
+  });
+}
+
+const BCOL = { '最短距離': '#5B6B7F', '車道優先': '#1E88C9', '最低風險': '#7A4FD0' }, BW = { '最短距離': 4, '車道優先': 8, '最低風險': 5 };
+function drawBike(j) {
+  const pts = [...j.routes.flatMap(r => r.path), [j.borrow.lat, j.borrow.lng], [j.giveback.lat, j.giveback.lng], [j.origin.lat, j.origin.lng], [j.destination.lat, j.destination.lng]];
+  const lat0 = pts.reduce((a, p) => a + p[0], 0) / pts.length, kx = Math.cos(lat0 * Math.PI / 180);
+  const W = 400, HMAX = 420, pad = 26, xs = pts.map(p => p[1] * kx), ys = pts.map(p => -p[0]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), dx = (x1 - x0) || 1e-9, dy = (y1 - y0) || 1e-9;
+  const sc = Math.min((W - 2 * pad) / dx, (HMAX - 2 * pad) / dy), H = Math.max(200, dy * sc + 2 * pad);
+  const ox = (W - dx * sc) / 2 - x0 * sc, oy = (H - dy * sc) / 2 - y0 * sc, P = (la, lo) => [(lo * kx * sc + ox).toFixed(1), (-la * sc + oy).toFixed(1)];
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'routesvg', role: 'img', 'aria-label': '腳踏車路線示意圖' });
+  const walk = (a, b) => { const [x1_, y1_] = P(a.lat, a.lng), [x2_, y2_] = P(b.lat, b.lng); svg.append(svgEl('line', { x1: x1_, y1: y1_, x2: x2_, y2: y2_, stroke: '#8A97A8', 'stroke-width': 2.5, 'stroke-dasharray': '5 5' })); };
+  walk(j.origin, j.borrow); walk(j.giveback, j.destination);
+  [...j.routes].reverse().forEach(r => { if (!r.same_as) svg.append(svgEl('polyline', { points: r.path.map(p => P(p[0], p[1]).join(',')).join(' '), fill: 'none', stroke: BCOL[r.name], 'stroke-width': BW[r.name], 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: '.92' })); });
+  [['起', j.origin, '#1F3A5F'], ['終', j.destination, '#1F3A5F'], ['借', j.borrow, '#1E88C9'], ['還', j.giveback, '#1E88C9']].forEach(([lab, p, c]) => { const [x, y] = P(p.lat, p.lng); svg.append(svgEl('circle', { cx: x, cy: y, r: 12, fill: c, stroke: '#fff', 'stroke-width': 2 }), svgEl('text', { x, y: +y + 5, 'text-anchor': 'middle', fill: '#fff', 'font-size': 12, 'font-weight': 700 }, lab)); });
+  return svg;
+}
+function bikeRouteSheet(leg) {
+  let wk = 0, rain = 0;
+  openSheet(`🚲 ${leg.from} → ${leg.to}`, body => {
+    const box = el('div'), ctl = el('div');
+    const seg = (opts, get, set) => el('div', { class: 'seg', style: 'margin-bottom:8px', role: 'group' }, opts.map(([v, t]) => el('button', { 'aria-pressed': get() === v, onclick: () => { set(v); load(); } }, t)));
+    const load = async () => {
+      ctl.replaceChildren(seg([[0, '平日'], [1, '週末']], () => wk, v => { wk = v; }), seg([[0, '沒下雨'], [1, '下雨']], () => rain, v => { rain = v; }));
+      box.replaceChildren(loading(D_BIKE_LOADED ? undefined : '第一次要下載腳踏車路網（約 10 MB），請稍候…'));
+      try {
+        const j = await call(`/bikeroute?from_id=${leg.from_id}&to_id=${leg.to_id}&time=${leg.departs}&weekend=${wk}&rain=${rain}&max_points=200`); D_BIKE_LOADED = true;
+        box.replaceChildren(
+          el('div', { class: 'item' }, el('div', { class: 'small' }, `① 走路約 ${j.borrow.walk_min} 分（${j.borrow.walk_m} 公尺）到借車站`), el('h4', {}, '🚲 借車：' + j.borrow.name),
+            el('div', { class: 'small', style: 'margin-top:6px' }, `② 騎到還車站，再走路約 ${j.giveback.walk_min} 分（${j.giveback.walk_m} 公尺）到目的地`), el('h4', {}, '🅿️ 還車：' + j.giveback.name)),
+          ...j.routes.map(r => el('div', { class: 'item', style: `border-left:6px solid ${BCOL[r.name]}` }, el('div', { class: 'row' }, el('h4', {}, r.name + (r.same_as ? `（和「${r.same_as}」同一條）` : '')), el('b', {}, Math.round(r.minutes) + ' 分')),
+            el('div', { class: 'small' }, `${r.distance_km} 公里・車道 ${r.lane_pct}%`),
+            el('div', { class: 'small' }, r.risk_avg === null ? '風險分數：沒有資料' : `風險分數 ${r.risk_avg}（0～1，越高越危險）` + (r.risk_vs_shortest_pct !== null ? `・比最短距離${r.risk_vs_shortest_pct <= 0 ? '低' : '高'} ${Math.abs(Math.round(r.risk_vs_shortest_pct))}%` : '') + `・資料涵蓋 ${Math.round(r.coverage_pct)}%`))),
+          drawBike(j), el('p', { class: 'small' }, '灰＝最短距離、藍（粗）＝車道優先、紫＝最低風險，重疊的只畫一條；虛線是步行。'),
+          j.low_confidence ? el('div', { class: 'note' }, '這一趟有不少路段沒有風險資料，風險分數參考價值有限。') : null,
+          el('ul', { class: 'plain small' }, j.summary.map(s => el('li', {}, s))), el('ul', { class: 'plain small' }, j.notes.map(s => el('li', {}, s))),
+          el('a', { class: 'btn ghost', style: 'display:flex;align-items:center;justify-content:center;text-decoration:none', href: transitUrl(byId(leg.from_id), byId(leg.to_id)), target: '_blank', rel: 'noopener' }, '🚇 改看大眾運輸路線'));
+      } catch (e) { showErr(box, e.message); }
+    };
+    body.append(ctl, box); load();
+  });
+}
+let D_BIKE_LOADED = false;
+function youbikeSheet(id, name) {
+  const p = byId(id);
+  openSheet('🚲 ' + name + ' 附近 YouBike 站', async body => {
+    body.append(loading(D_BIKE_LOADED ? undefined : '第一次要下載腳踏車路網（約 10 MB），請稍候…'));
+    try {
+      const j = await call(`/youbike?lat=${p.lat}&lng=${p.lng}&limit=3`); D_BIKE_LOADED = true;
+      body.replaceChildren(...j.items.map(i => el('div', { class: 'item' }, el('h4', {}, i.name), el('div', { class: 'small' }, `走路約 ${i.walk_min} 分（${i.distance_m} 公尺）・共 ${i.capacity} 個車位`), el('a', { href: gmaps(i.name + ' ' + i.lat + ',' + i.lng), target: '_blank', rel: 'noopener' }, '在 Google 地圖看'))),
+        el('p', { class: 'small' }, j.notes.join(' ')));
+    } catch (e) { showErr(body, e.message); }
+  });
+}
+
+function renderExplore(v) {
+  const spots = PLACES.filter(p => p.kind === '景點'), cats = ['全部', ...new Set(spots.map(p => p.category).filter(Boolean))];
+  S.cat = S.cat || '全部';
+  v.append(el('h1', {}, '不知道去哪？'), el('p', { class: 'sub' }, '依網站熱度排序（觀光署景點網站的瀏覽人次）。'),
+    el('div', { class: 'chips', style: 'margin-bottom:14px' }, cats.map(c => el('button', { class: 'chip ' + (c === S.cat ? 'c-aqua' : 'c-violet'), 'aria-pressed': c === S.cat, onclick: () => { S.cat = c; render(); } }, c))));
+  const list = spots.filter(p => S.cat === '全部' || p.category === S.cat).sort((a, b) => b.views - a.views).slice(0, 30), top = Math.max(...list.map(p => p.views), 1);
+  list.forEach(p => {
+    const on = S.stops.includes(p.id);
+    v.append(el('div', { class: 'item' }, el('div', { class: 'ex' }, el('span', { class: 'em', 'aria-hidden': 'true' }, p.emoji || '📍'), el('div', {},
+      el('h4', {}, p.name), el('div', { class: 'chips', style: 'margin:4px 0' }, el('span', { class: 'chip c-violet' }, p.category || '景點'), p.tags.slice(0, 2).map(t => el('span', { class: 'chip c-gray' }, t))),
+      el('div', { class: 'small' }, '🔥 網站瀏覽 ' + fmtViews(p.views) + ' 次'), el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(4, p.views / top * 100) + '%' })),
+      el('button', { class: 'btn ' + (on ? 'ghost' : 'primary'), style: 'min-height:44px;margin-top:10px;width:100%;font-size:15px', onclick: () => {
+        if (on) S.stops = S.stops.filter(x => x !== p.id); else if (S.stops.length >= 4) { toast('最多選 4 個地方'); return; } else S.stops.push(p.id);
+        S.hinted = false; toast(on ? '已移出行程' : `已加入行程（${S.stops.length}/4）`); render(); } }, on ? '✓ 已加入，點一下移除' : '＋ 加入行程')))));
+  });
+  if (S.stops.length >= 2) v.append(el('div', { class: 'cta' }, el('button', { class: 'btn primary', onclick: () => { S.tab = 'plan'; S.view = 'form'; render(); } }, `去規劃（已選 ${S.stops.length} 個）`)));
+}
+
+function renderAbout(v) {
+  v.append(el('h1', {}, '關於這個小幫手'), el('p', { class: 'sub' }, '示範版：給外縣市旅客，騎車或騎腳踏車玩台北時參考。'),
+    el('div', { class: 'card' }, el('h2', {}, '怎麼看風險'), el('ul', { class: 'plain' },
+      el('li', {}, riskChip('低'), ' 比較不容易出事　', riskChip('中'), ' 普通　', riskChip('高'), ' 要特別小心'),
+      el('li', {}, '風險是事故「有多少」，不是「會不會出事」的機率。'), el('li', {}, '沒有車流量資料；雨天、深夜的數字偏低，是因為騎的人少。'), el('li', {}, '風險分數來自機車事故資料；還沒有腳踏車自己的事故資料，所以腳踏車路線的風險只能參考。'))),
+    el('div', { class: 'card', style: 'margin-top:12px' }, el('h2', {}, '什麼時候建議改搭大眾運輸'), el('p', { class: 'small', style: 'margin:6px 0 0' }, '行程中有「高風險」的一段，就會提醒你；點按鈕會打開 Google 地圖的大眾運輸路線，由你決定。')),
+    el('div', { class: 'card', style: 'margin-top:12px' }, el('h2', {}, '資料來源'), el('ul', { class: 'plain small' }, el('li', {}, '事故：臺北市死傷交通事故（112～114 年）'), el('li', {}, '停車：臺北市停車場開放資料（需要連線；尚未用真實資料驗證）'), el('li', {}, '商家：OpenStreetMap，沒有評價與營業時間'), el('li', {}, '腳踏車：官方自行車道資料＋OpenStreetMap 路網；YouBike 站點是固定名單，不是即時車輛數'), el('li', {}, '景點：觀光署景點資料；熱度＝網站瀏覽人次'), el('li', {}, '路線風險：組員做的風險模型（相對指數）'))),
+    el('div', { class: 'card', style: 'margin-top:12px' }, el('h2', {}, '使用須知'), el('ul', { class: 'plain small' },
+      el('li', {}, '這是學生專題的示範，風險是統計結果，僅供參考，不保證安全；請遵守交通規則。'),
+      el('li', {}, '商家與路網資料 © OpenStreetMap 貢獻者；事故、停車資料來自臺北市政府資料開放平臺；景點資料來自交通部觀光署。各資料集的授權與標示方式，請依原提供單位規定。'),
+      el('li', {}, '這個頁面不會取得你的位置，也不會收集個人資料。'))),
+    el('p', { class: 'small' }, '騎車時請不要看手機，出發前和停下來再看。'),
+    el('p', { class: 'small' }, '目前連到的資料來源：' + (API_FROM_URL || pref('apiBase', '') || '網頁內建計算（不需要 API）') + (OFFLINE_MODE ? '（連不上）' : '')),
+    el('details', {}, el('summary', {}, '進階設定（開發用）'),
+      el('p', { class: 'small' }, 'API 位址（空白＝和這個網頁同一個網址；直接開檔案時預設 http://localhost:8000）'),
+      el('input', { type: 'search', value: pref('apiBase', ''), placeholder: 'http://192.168.1.10:8000', 'aria-label': 'API 位址', onchange: e => { setPref('apiBase', e.target.value.trim().replace(/\/$/, '')); toast('已儲存，重新整理後生效'); } }),
+      el('p', { class: 'small' }, '金鑰（選填）'), el('input', { type: 'search', value: pref('apiKey', ''), 'aria-label': 'API 金鑰', onchange: e => { setPref('apiKey', e.target.value.trim()); toast('已儲存'); } })));
+}
+
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { S.tab = b.dataset.tab; if (S.tab === 'plan' && !S.result) S.view = 'form'; render(); }));
+(async function init() {
+  if (USE_ENGINE()) {
+    setNet('載入資料中…');
+    $('#view').replaceChildren(el('div', { class: 'note' }, '第一次開啟要載入路網與事故資料（約 4 MB），請稍候…'));
+    const note = $('#view .note'), PACKS = {};
+    const fetchAny = async name => { let r = await fetch('data/' + name); if (!r.ok) r = await fetch(name); return r; };
+    const gunzip = async ab => { const u = new Uint8Array(ab); return (u[0] === 0x1f && u[1] === 0x8b) ? new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : ab; };
+    const getPack = k => PACKS[k] || (PACKS[k] = (async () => {            // 合併檔：一次下載、解壓後依檔名取用；沒有合併檔就退回一個一個下載
+      if (typeof DecompressionStream === 'undefined') return null;
+      const r = await fetchAny(k + '.pack.gz'); if (!r.ok) return null;
+      const raw = await gunzip(await r.arrayBuffer()), hl = new DataView(raw).getUint32(0, true), files = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, hl)));
+      return { files, raw, base: 4 + hl };
+    })());
+    const packOf = n => (/^bike_|^youbike/.test(n) ? 'bike' : 'moto');
+    try { await Engine.init(async (n, ty) => {
+        if (note && !PACKS.moto) note.textContent = '第一次開啟要載入路網與事故資料（約 4 MB），請稍候…';
+        const pk = await getPack(packOf(n));
+        if (pk && pk.files[n]) { const [o, l] = pk.files[n], sl = pk.raw.slice(pk.base + o, pk.base + o + l); return ty === 'json' ? JSON.parse(new TextDecoder().decode(sl)) : sl; }
+        const r = await fetchAny(n); if (!r.ok) throw new Error('讀不到資料檔 ' + n); return ty === 'json' ? r.json() : r.arrayBuffer();
+      }); }
+    catch (e) { $('#view').replaceChildren(el('div', { class: 'err', role: 'alert' }, '資料載入失敗：' + e.message + '（請用網址開啟，不要直接點開檔案）')); return; }
+  }
+  try { PLACES = await call('/places'); } catch (e) { $('#view').replaceChildren(el('div', { class: 'err', role: 'alert' }, e.message)); return; }
+  const first = PRESETS[0], nm = n => (PLACES.find(x => x.name === n) || {}).id;
+  S.start = nm(first.start); S.stops = first.spots.map(nm).filter(Boolean); S.time = first.t;
+  setNet(); render();
+})();
+</script>
+</body>
+</html>
