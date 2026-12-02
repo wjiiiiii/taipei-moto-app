@@ -38,6 +38,14 @@
     for (let i = 0; i < n; i++) { const rest = arr.slice(0, i).concat(arr.slice(i + 1)); for (const p of permutations(rest)) yield [arr[i]].concat(p); }
   }
 
+  function buildCSR(P, nN, nE) {
+    const cnt = new Int32Array(nN + 1); for (let i = 0; i < nE; i++) cnt[P.eu[i] + 1]++;
+    for (let i = 0; i < nN; i++) cnt[i + 1] += cnt[i];
+    const fill = cnt.slice(0, nN), order = new Int32Array(nE);
+    for (let i = 0; i < nE; i++) order[fill[P.eu[i]]++] = i;
+    P.start = cnt; P.order = order; P.to = new Int32Array(nE); for (let p = 0; p < nE; p++) P.to[p] = P.ev[order[p]];
+  }
+
   // ---------- 資料 ----------
   const D = { ready: null, places: [], byId: {}, risk: null, pack: null, poi: null };
 
@@ -48,17 +56,10 @@
     D.poi = poi.map(r => ({ name: r[0], lat: r[1], lng: r[2], tea: !!r[3] }));
     const bin = async (n, T) => new T(await loader(n + '.bin', 'buf'));
     const P = { man };
-    P.lat = await bin('node_lat', Float64Array); P.lon = await bin('node_lon', Float64Array);
-    P.eu = await bin('eu', Int32Array); P.ev = await bin('ev', Int32Array); P.len = await bin('elen', Float64Array);
-    P.seg = await bin('seg_risk', Float32Array); P.node = await bin('node_risk', Float32Array);
-    P.geoOff = await bin('geo_off', Int32Array); P.geoPts = await bin('geo_pts', Float32Array);
+    [P.lat, P.lon, P.eu, P.ev, P.len, P.seg, P.node, P.geoOff, P.geoPts] = await Promise.all([bin('node_lat', Float64Array), bin('node_lon', Float64Array), bin('eu', Int32Array), bin('ev', Int32Array), bin('elen', Float64Array), bin('seg_risk', Float32Array), bin('node_risk', Float32Array), bin('geo_off', Int32Array), bin('geo_pts', Float32Array)]);
     const nN = man.n_nodes, nE = man.n_edges;
     // CSR 鄰接表（依起點穩定排序）
-    const cnt = new Int32Array(nN + 1); for (let i = 0; i < nE; i++) cnt[P.eu[i] + 1]++;
-    for (let i = 0; i < nN; i++) cnt[i + 1] += cnt[i];
-    const fill = cnt.slice(0, nN), order = new Int32Array(nE);
-    for (let i = 0; i < nE; i++) order[fill[P.eu[i]]++] = i;
-    P.start = cnt; P.order = order; P.to = new Int32Array(nE); for (let p = 0; p < nE; p++) P.to[p] = P.ev[order[p]];
+    buildCSR(P, nN, nE);
     P.cell = {}; man.cells.forEach((c, i) => { P.cell[man.slots[c[0]] + '|' + c[1] + '|' + c[2]] = i; });
     P.cache = {}; D.pack = P;
   }
@@ -66,12 +67,13 @@
   // ---------- 行程方案（route_engine.py） ----------
   const lvl = i => i <= D.risk.q1 ? '低' : (i <= D.risk.q2 ? '中' : '高');
   const idxOf = (pid, slot) => D.risk.table[pid][slot][0];
-  function evaluate(start, order, depart, dwell, ret) {
+  function evaluate(start, order, depart, dwell, ret, speed) {
+    speed = speed || SPEED_KMH;
     const stops = [start, ...order, ...(ret ? [start] : [])];
     let t = depart, ride = 0, expo = 0; const legs = [];
     for (let i = 0; i < stops.length - 1; i++) {
       const a = D.byId[stops[i]], b = D.byId[stops[i + 1]];
-      const km = haversine(a, b) * DETOUR, mins = km / SPEED_KMH * 60, slot = slotOf(t + mins / 2);
+      const km = haversine(a, b) * DETOUR, mins = km / speed * 60, slot = slotOf(t + mins / 2);
       const idx = (idxOf(stops[i], slot) + idxOf(stops[i + 1], slot)) / 2;
       legs.push({ a: a.name, b: b.name, km, minutes: mins, depart: t, arrive: t + mins, slot, index: idx, level: lvl(idx) });
       ride += mins; expo += idx * mins; t += mins;
@@ -80,14 +82,14 @@
     ride = Number(ride.toFixed(9)); expo = Number(expo.toFixed(9));   // 同 Python：去掉浮點誤差
     return { order, legs, ride_min: ride, avg_index: ride ? expo / ride : 0, end_clock: t, tag: '' };
   }
-  const allPlans = (s, spots, dep, dw, ret) => Array.from(permutations(spots), o => evaluate(s, o, dep, dw, ret));
+  const allPlans = (s, spots, dep, dw, ret, sp) => Array.from(permutations(spots), o => evaluate(s, o, dep, dw, ret, sp));
   const timeDiffers = (a, b) => Math.abs(a.ride_min - b.ride_min) >= Math.max(MIN_TIME_DIFF_MIN, MIN_REL_DIFF * Math.min(a.ride_min, b.ride_min));
   const riskDiffers = (a, b) => Math.abs(a.avg_index - b.avg_index) >= MIN_REL_DIFF * Math.max(a.avg_index, b.avg_index, 1e-9);
   const pareto = ps => ps.filter(p => !ps.some(q => q !== p && q.ride_min <= p.ride_min && q.avg_index <= p.avg_index && (q.ride_min < p.ride_min || q.avg_index < p.avg_index)));
   function minBy(arr, key) { let best = arr[0], bk = key(best); for (let i = 1; i < arr.length; i++) { const k = key(arr[i]); if (cmpKey(k, bk) < 0) { best = arr[i]; bk = k; } } return best; }
   function cmpKey(a, b) { if (Array.isArray(a)) { for (let i = 0; i < a.length; i++) { if (a[i] < b[i]) return -1; if (a[i] > b[i]) return 1; } return 0; } return a < b ? -1 : a > b ? 1 : 0; }
-  function bestPlans(start, spots, dep, dw, ret) {
-    const plans = allPlans(start, spots, dep, dw, ret), front = pareto(plans);
+  function bestPlans(start, spots, dep, dw, ret, sp) {
+    const plans = allPlans(start, spots, dep, dw, ret, sp), front = pareto(plans);
     const F = minBy(front, p => [p.ride_min, p.avg_index]), S = minBy(front, p => [p.avg_index, p.ride_min]);
     const tmin = Math.min(...plans.map(p => p.ride_min)), tmax = Math.max(...plans.map(p => p.ride_min));
     const rmin = Math.min(...plans.map(p => p.avg_index)), rmax = Math.max(...plans.map(p => p.avg_index));
@@ -128,7 +130,7 @@
     if (bad.length || new Set(req.stops).size !== req.stops.length) throw new Error(`地點 id 無效或重複：${bad.length ? bad : req.stops}`);
     if (req.stops.length < 2 || req.stops.length > 4) throw new Error('選擇的內容不符合規則，請檢查地點數量（要 2～4 個）。');
     const dwell = req.dwell_min == null ? 60 : req.dwell_min, ret = !!req.return_to_start;
-    const [cards, n] = bestPlans(req.start, req.stops, parseHHMM(req.depart || '10:00'), dwell, ret);
+    const [cards, n] = bestPlans(req.start, req.stops, parseHHMM(req.depart || '10:00'), dwell, ret, req.speed_kmh ? +req.speed_kmh : 0);
     const safest = minBy(cards, p => p.avg_index), high = p => p.legs.filter(l => l.level === '高').length, out = [];
     for (const p of cards) {
       const stops = [req.start, ...p.order, ...(ret ? [req.start] : [])], legs = [];
@@ -185,8 +187,8 @@
     for (let i = 0; i < nE; i++) z[i] = h[i] > 0 ? Math.min(tot[i] / h[i] / ref, Z_CAP) : 0.0;
     return (P.cache[key] = { h, rSeg, rNode, z });
   }
-  function dijkstra(src, dst, w) {
-    const P = D.pack, dist = new Float64Array(P.man.n_nodes).fill(1e30), prevN = new Int32Array(P.man.n_nodes).fill(-1), prevP = new Int32Array(P.man.n_nodes);
+  function dijkstra(P, src, dst, w) {
+    const dist = new Float64Array(P.man.n_nodes).fill(1e30), prevN = new Int32Array(P.man.n_nodes).fill(-1), prevP = new Int32Array(P.man.n_nodes);
     dist[src] = 0; const pq = new Heap(); pq.push(0, src);
     while (pq.size) {
       const [d, u] = pq.pop(); if (u === dst) break; if (d > dist[u]) continue;
@@ -207,7 +209,7 @@
     const T = table(P.cell[ck], speed), routes = {};
     for (const [name, lam] of LAMS) {
       const w = new Float64Array(P.man.n_edges); for (let p = 0; p < w.length; p++) { const e = P.order[p]; w[p] = T.h[e] * (1.0 + lam * T.z[e]); }
-      const res = dijkstra(o, d, w); if (!res) return { error: '找不到可行駛的路線（起訖點可能在機車不能通行的路段）' };
+      const res = dijkstra(D.pack, o, d, w); if (!res) return { error: '找不到可行駛的路線（起訖點可能在機車不能通行的路段）' };
       const [nodes, edges] = res; let km = 0, hr = 0, rs = 0, rn = 0;
       for (const e of edges) { km += P.len[e]; hr += T.h[e]; rs += T.rSeg[e]; rn += T.rNode[e]; }
       const hits = edges.map(e => [P.ev[e], T.rNode[e]]).sort((a, b) => b[1] - a[1]).slice(0, 5).filter(x => x[1] > 0).map(x => [x[0], P.man.names[x[0]], x[1]]);
@@ -221,8 +223,8 @@
     }
     return { routes };
   }
-  function polyline(edges, maxPts) {
-    const P = D.pack, pts = [];
+  function polyline(edges, maxPts, P) {
+    P = P || D.pack; const pts = [];
     edges.forEach((i, k) => { for (let j = P.geoOff[i] + (k === 0 ? 0 : 1); j < P.geoOff[i + 1]; j++) pts.push([P.geoPts[2 * j], P.geoPts[2 * j + 1]]); });
     let keep = pts;
     if (pts.length > maxPts) { const s = new Set(); for (let i = 0; i < maxPts; i++) s.add(roundHalfEven(i * (pts.length - 1) / (maxPts - 1))); keep = [...s].sort((a, b) => a - b).map(i => pts[i]); }
@@ -331,6 +333,132 @@
       notes: ['資料來自臺北市停車場資訊（北市好停車的開放資料）；只收錄登記在停管處的停車場，不含路邊停車格。', '「機車總格位」為 0 的停車場預設不列；是否真的能停機車、實際費率請以現場公告為準。'], meta: metaObj() };
   }
 
+
+  // ---------- 腳踏車（組員的 bike_route_system notebook；資料由 build_bike_pack.py 產生，第一次用到才下載） ----------
+  const BIKE_KMH = 12.0, WALK_M_MIN = 80, ALPHA = 1.0, BETA = 0.3, ALPHA_SAFE = 3.0;
+  const BIKE_ROUTES = [['最短距離', 'len'], ['車道優先', 'bike'], ['最低風險', 'safe']];
+  let bikeLoading = null;
+  async function loadBike() {
+    if (D.bike) return D.bike;
+    if (!bikeLoading) bikeLoading = (async () => {
+      const ld = D.loader, man = await ld('bike_meta.json', 'json'), yb = await ld('youbike.json', 'json'), bin = async (n, T) => new T(await ld('bike_' + n + '.bin', 'buf'));
+      const P = { man, yb: yb.map(r => ({ name: r[0], lat: r[1], lng: r[2], cap: r[3] })) };
+      [P.lat, P.lon, P.eu, P.ev, P.len, P.flags, P.risk, P.geoOff, P.geoPts, P.snapOk] = await Promise.all([bin('node_lat', Float64Array), bin('node_lon', Float64Array), bin('eu', Int32Array), bin('ev', Int32Array), bin('len', Float32Array), bin('flags', Uint8Array), bin('risk', Uint16Array), bin('geo_off', Int32Array), bin('geo_pts', Float32Array), bin('snap_ok', Uint8Array)]);
+      buildCSR(P, man.n_nodes, man.n_edges);
+      P.cell = {}; man.cells.forEach((c, i) => { P.cell[man.slots[c[0]] + '|' + c[1] + '|' + c[2]] = i; });
+      P.cache = {}; return (D.bike = P);
+    })();
+    return bikeLoading;
+  }
+  function bikeTable(P, cell) {
+    if (P.cache[cell]) return P.cache[cell];
+    const nE = P.man.n_edges, [low, mid, q99] = P.man.q[cell], len = new Float64Array(nE), bike = new Float64Array(nE), safe = new Float64Array(nE), known = new Uint8Array(nE), risk = new Float64Array(nE);
+    for (let i = 0; i < nE; i++) {
+      const raw = P.risk[cell * nE + i], isCyc = (P.flags[i] & 2) !== 0, friendly = P.flags[i] !== 0;
+      known[i] = raw !== 65535 ? 1 : 0; risk[i] = known[i] ? raw / 65534 : (isCyc ? low : mid);
+      const rn = Math.min(risk[i] / q99, 1.5); len[i] = P.len[i];
+      bike[i] = len[i] * (1 + ALPHA * rn) * (friendly ? 1 - BETA : 1); safe[i] = len[i] * (1 + ALPHA_SAFE * rn);
+    }
+    return (P.cache[cell] = { len, bike, safe, known, risk });
+  }
+  function bikeSnap(P, lat, lon) {
+    const c = Math.cos(rad(lat)); let bi = -1, bd = Infinity;
+    for (let i = 0; i < P.lat.length; i++) { if (!P.snapOk[i]) continue; const d = (P.lat[i] - lat) ** 2 + ((P.lon[i] - lon) * c) ** 2; if (d < bd) { bd = d; bi = i; } }
+    return bi;
+  }
+  function nearestStations(P, lat, lng, n) {
+    const c = Math.cos(rad(lat));
+    return P.yb.map(s => ({ s, d: Math.hypot((s.lat - lat) * 111000, (s.lng - lng) * 111000 * c) })).sort((a, b) => a.d - b.d).slice(0, n);
+  }
+  async function bikeRouteCall(q) {
+    const P = await loadBike(), xy = id => { const p = D.byId[id]; if (!p) throw new Error(`地點 id 無效：${id}`); return [p.lat, p.lng]; };
+    const a = q.from_id ? xy(q.from_id) : [+q.from_lat, +q.from_lng], b = q.to_id ? xy(q.to_id) : [+q.to_lat, +q.to_lng];
+    for (const [la, lo] of [a, b]) if (!(BBOX[0] <= la && la <= BBOX[1] && BBOX[2] <= lo && lo <= BBOX[3])) throw new Error('座標超出台北市範圍');
+    const slot = slotOf(parseHHMM(q.time || '12:00')), wk = +(q.weekend || 0), rain = +(q.rain || 0), ck = `${slot}|${wk}|${rain}`;
+    if (!(ck in P.cell)) throw new Error(`不支援的情境：${ck}`);
+    const sFrom = nearestStations(P, a[0], a[1], 1)[0], sTo = nearestStations(P, b[0], b[1], 1)[0];
+    const n1 = bikeSnap(P, sFrom.s.lat, sFrom.s.lng), n2 = bikeSnap(P, sTo.s.lat, sTo.s.lng);
+    if (n1 === n2) throw new Error('起點和終點附近是同一個 YouBike 站，用走的就可以了。');
+    const T = bikeTable(P, P.cell[ck]), maxPts = +(q.max_points || 200), out = [];
+    for (const [name, key] of BIKE_ROUTES) {
+      const w = new Float64Array(P.man.n_edges); for (let p = 0; p < w.length; p++) w[p] = T[key][P.order[p]];
+      const res = dijkstra(P, n1, n2, w); if (!res) throw new Error('找不到可以騎的路線，請換一個地點。');
+      const edges = res[1]; let L = 0, Lf = 0, Lk = 0, Rk = 0;
+      for (const e of edges) { const l = T.len[e]; L += l; if (P.flags[e]) Lf += l; if (T.known[e]) { Lk += l; Rk += T.risk[e] * l; } }
+      const avg = Lk ? Rk / Lk : null, cov = L ? Lk / L * 100 : 0;
+      out.push({ name, edges, distance_km: pyRound(L / 1000, 2), minutes: pyRound(L / 1000 / BIKE_KMH * 60, 1), lane_pct: pyRound(L ? Lf / L * 100 : 0, 1),
+        risk_avg: avg === null ? null : pyRound(avg, 3), coverage_pct: pyRound(cov, 1), risk_vs_shortest_pct: null, same_as: null, path: polyline(edges, maxPts, P) });
+    }
+    out.forEach((r, i) => { for (let k = 0; k < i; k++) if (out[k].edges.length === r.edges.length && out[k].edges.every((e, m) => e === r.edges[m])) { r.same_as = out[k].name; break; } });
+    const b0 = out[0]; out.forEach(r => { r.risk_vs_shortest_pct = (r !== b0 && b0.risk_avg && r.risk_avg !== null && r.coverage_pct >= 50 && b0.coverage_pct >= 50) ? pyRound((r.risk_avg / b0.risk_avg - 1) * 100, 1) : null; delete r.edges; });
+    const st = (s, from) => ({ name: s.s.name, lat: s.s.lat, lng: s.s.lng, capacity: s.s.cap, walk_m: roundHalfEven(s.d * 1.3), walk_min: Math.max(1, roundHalfEven(s.d * 1.3 / WALK_M_MIN)) });
+    const lines = [];
+    out.slice(1).forEach(r => { if (r.same_as) lines.push(`「${r.name}」和「${r.same_as}」是同一條路線。`); else { const base = out[0]; lines.push(`「${r.name}」：比最短距離多 ${fmtG(pyRound(r.distance_km - base.distance_km, 2))} 公里，車道比例 ${r.lane_pct}%。`); } });
+    return { error: null, origin: { lat: a[0], lng: a[1] }, destination: { lat: b[0], lng: b[1] }, borrow: st(sFrom), giveback: st(sTo), routes: out, summary: lines,
+      condition: { slot, weekend: wk, rain, speed_kmh: BIKE_KMH }, low_confidence: out.some(r => r.coverage_pct < 50),
+      notes: ['路線沿著 OpenStreetMap 的真實道路和官方自行車道計算，騎乘時間以時速 12 公里估算（不含找車、還車、等紅燈）。',
+        '風險分數是「機車」事故資料算出的 0～1 百分位（越高越危險），不是腳踏車事故的機率；只計算有資料的路段，「風險資料涵蓋率」太低時參考價值有限。',
+        'YouBike 站點是固定名單，不代表現在有車可借或有位可還，出發前請用 YouBike 官方 App 確認。'], meta: metaObj() };
+  }
+  async function youbikeCall(q) {
+    const P = await loadBike(), lat = +q.lat, lng = +q.lng;
+    return { items: nearestStations(P, lat, lng, +(q.limit || 3)).map(x => ({ name: x.s.name, lat: x.s.lat, lng: x.s.lng, capacity: x.s.cap, distance_m: roundHalfEven(x.d), walk_min: Math.max(1, roundHalfEven(x.d / WALK_M_MIN)) })),
+      notes: ['站點是固定名單（總車位數），不是即時車輛數；出發前請用 YouBike 官方 App 確認有車可借／有位可還。'] };
+  }
+
+
+  // ---------- 想吃什麼：把午餐／晚餐排進行程（只比對店名；OpenStreetMap 沒有菜系資料） ----------
+  const FOOD = { '牛肉麵': '牛肉麵', '滷肉飯': '滷肉飯|魯肉飯', '雞肉飯': '雞肉飯', '便當': '便當|餐盒', '小籠包': '小籠|湯包|包子', '拉麵': '拉麵|ラーメン|麵屋', '火鍋': '火鍋|鍋物|涮|麻辣鍋',
+    '燒肉': '燒肉|燒烤|烤肉|串燒', '熱炒': '熱炒|快炒|海產', '日式料理': '壽司|丼|日式|居酒屋|定食|燒鳥', '義大利麵': '義大利|pasta|披薩|pizza|義式', '餃子': '餃|鍋貼', '素食': '素食|蔬食',
+    '小吃': '小吃|滷味|鹽酥雞|蚵仔煎|臭豆腐|肉圓|切仔麵|米粉', '牛排': '牛排|steak', '早午餐': '早午餐|brunch|蛋餅', '咖啡': '咖啡|coffee|cafe|café', '甜點': '甜點|蛋糕|烘焙|dessert|冰|豆花|鬆餅' };
+  const WIN = { lunch: [11 * 60 + 30, 13 * 60 + 30], dinner: [17 * 60 + 30, 20 * 60 + 30] }, MEAL_MIN = 60, MEAL_LABEL = { lunch: '午餐', dinner: '晚餐' };
+  function foodRegex(text) {
+    const t = String(text || '').trim(); if (!t) return null; if (FOOD[t]) return new RegExp(FOOD[t], 'i');
+    const parts = t.split(/[、,，\s/]+/).filter(Boolean).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); return parts.length ? new RegExp(parts.join('|'), 'i') : null;
+  }
+  const toMin = s => { const [h, m] = String(s).split(':').map(Number); return h * 60 + m; };
+  function nearLine(a, b, re, corridor) {
+    const lat0 = (a.lat + b.lat) / 2, kx = 111320 * Math.cos(rad(lat0)), ky = 110540, ax = a.lng * kx, ay = a.lat * ky, vx = b.lng * kx - ax, vy = b.lat * ky - ay, L2 = vx * vx + vy * vy || 1.0, out = [];
+    for (const p of D.poi) {
+      if (!re.test(p.name)) continue;
+      const px = p.lng * kx, py = p.lat * ky; let t = ((px - ax) * vx + (py - ay) * vy) / L2; t = Math.min(1, Math.max(0, t));
+      const d = Math.hypot(px - (ax + t * vx), py - (ay + t * vy)); if (d <= corridor) out.push({ p, d, t });
+    }
+    return out;
+  }
+  function mealsCall(req) {
+    const stops = req.stops, legs = req.legs, n = legs.length, a0 = legs.map(l => toMin(l.departs)), len = legs.map(l => +l.minutes), shift = new Array(n).fill(0), delay = new Array(n).fill(0);
+    const meals = [], skipped = [], corridor = +(req.corridor_m || 400);
+    for (const m of (req.meals || [])) {
+      const re = foodRegex(m.text); if (!re || !WIN[m.type]) continue;
+      const [w0, w1] = WIN[m.type], center = (w0 + w1) / 2, label = MEAL_LABEL[m.type], A = i => a0[i] + shift[i] + (i ? 0 : 0);
+      let best = null, anyOverlap = false;
+      for (let i = 0; i < n; i++) {
+        const s = A(i), e = s + len[i]; if (e < w0 || s > w1) continue; anyOverlap = true;
+        const cands = nearLine(D.byId[stops[i]], D.byId[stops[i + 1]], re, corridor).map(c => ({ ...c, start: s + c.t * len[i] })).filter(c => c.start >= w0 && c.start <= w1 - 30);
+        if (cands.length) { const rank = Math.min(...cands.map(c => c.d + 2 * Math.abs(c.start - center))); if (!best || rank < best.rank) best = { leg: i, rank, cands }; }
+      }
+      if (best) {
+        const i = best.leg, s = A(i), items = best.cands.slice().sort((x, y) => (x.d + 2 * Math.abs(x.start - center)) - (y.d + 2 * Math.abs(y.start - center))).slice(0, 4)
+          .map(c => ({ name: c.p.name, lat: c.p.lat, lng: c.p.lng, off_route_m: roundHalfEven(c.d), along_pct: roundHalfEven(c.t * 100), start: hhmm(s + c.t * len[i]), start_min: Math.round(s + c.t * len[i]) }));
+        meals.push({ type: m.type, label, text: m.text, kind: 'on_leg', leg_index: i, delay_min: MEAL_MIN, items });
+        delay[i] += MEAL_MIN; for (let k = i + 1; k < n; k++) shift[k] += MEAL_MIN; continue;
+      }
+      // 沿路沒有符合的店：看行程停留的景點附近（吃飯算在停留時間內，不順延）
+      let fb = null;
+      for (let j = 1; j <= n - 1; j++) {
+        const arr = A(j - 1) + len[j - 1] + delay[j - 1], dep = A(j); if (dep < w0 || arr > w1) continue;
+        const P0 = D.byId[stops[j]], res = nearLine(P0, P0, re, 400).map(c => ({ ...c, start: Math.max(arr, w0) })).sort((x, y) => x.d - y.d);
+        if (res.length && (!fb || res[0].d < fb.cands[0].d)) fb = { j, cands: res };
+      }
+      if (fb) meals.push({ type: m.type, label, text: m.text, kind: 'at_stop', stop_index: fb.j, delay_min: 0,
+        items: fb.cands.slice(0, 4).map(c => ({ name: c.p.name, lat: c.p.lat, lng: c.p.lng, off_route_m: roundHalfEven(c.d), start: hhmm(c.start), start_min: Math.round(c.start) })) });
+      else skipped.push({ type: m.type, label, text: m.text, reason: anyOverlap ? `沿路和景點附近找不到店名含「${m.text}」的店（只比對店名，可能是 OpenStreetMap 沒收錄）。` : `你的行程沒有經過${label}時間（${hhmm(w0)}～${hhmm(w1)}），所以沒有安排。` });
+    }
+    return { meals, skipped, delay_by_leg: delay, total_delay_min: delay.reduce((x, y) => x + y, 0),
+      notes: ['只比對店名（例如店名有「牛肉麵」），OpenStreetMap 沒有菜系資料，沒有評價、營業時間和價格，出發前請用地圖查營業時間。', `吃飯時間預設 ${MEAL_MIN} 分鐘；後面的時間已順延，但風險仍用原本的出發時間估算。`] };
+  }
+
   // ---------- 對外介面 ----------
   async function call(path, opts) {
     await D.ready;
@@ -339,11 +467,14 @@
     if (p === '/plans') return plansCall(JSON.parse((opts && opts.body) || '{}'));
     if (p === '/route') return routeCall(q);
     if (p === '/dining') return diningCall(q);
+    if (p === '/bikeroute') return bikeRouteCall(q);
+    if (p === '/youbike') return youbikeCall(q);
+    if (p === '/meals') return mealsCall(JSON.parse((opts && opts.body) || '{}'));
     if (p === '/parking') return parkingCall(q);
     if (p === '/health') return { ok: true, api_version: 'static-1.0' };
     throw new Error('這個版本沒有這項功能：' + p);
   }
-  function init(loader) { D.ready = load(loader); return D.ready; }
-  root.Engine = { init, call, _D: D };
+  function init(loader) { D.loader = loader; D.ready = load(loader); return D.ready; }
+  root.Engine = { init, call, _D: D, FOOD };
   if (typeof module !== 'undefined') module.exports = root.Engine;
 })(typeof window !== 'undefined' ? window : globalThis);
