@@ -602,23 +602,8 @@ document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click
 (async function init() {
   if (USE_ENGINE()) {
     setNet('載入資料中…');
-    $('#view').replaceChildren(el('div', { class: 'note' }, '第一次開啟要載入路網與事故資料（約 4 MB），請稍候…'));
-    const note = $('#view .note'), PACKS = {};
-    const fetchAny = async name => { let r = await fetch('data/' + name); if (!r.ok) r = await fetch(name); return r; };
-    const gunzip = async ab => { const u = new Uint8Array(ab); return (u[0] === 0x1f && u[1] === 0x8b) ? new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : ab; };
-    const getPack = k => PACKS[k] || (PACKS[k] = (async () => {            // 合併檔：一次下載、解壓後依檔名取用；沒有合併檔就退回一個一個下載
-      if (typeof DecompressionStream === 'undefined') return null;
-      const r = await fetchAny(k + '.pack.gz'); if (!r.ok) return null;
-      const raw = await gunzip(await r.arrayBuffer()), hl = new DataView(raw).getUint32(0, true), files = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, hl)));
-      return { files, raw, base: 4 + hl };
-    })());
-    const packOf = n => (/^bike_|^youbike/.test(n) ? 'bike' : 'moto');
-    try { await Engine.init(async (n, ty) => {
-        if (note && !PACKS.moto) note.textContent = '第一次開啟要載入路網與事故資料（約 4 MB），請稍候…';
-        const pk = await getPack(packOf(n));
-        if (pk && pk.files[n]) { const [o, l] = pk.files[n], sl = pk.raw.slice(pk.base + o, pk.base + o + l); return ty === 'json' ? JSON.parse(new TextDecoder().decode(sl)) : sl; }
-        const r = await fetchAny(n); if (!r.ok) throw new Error('讀不到資料檔 ' + n); return ty === 'json' ? r.json() : r.arrayBuffer();
-      }); }
+    $('#view').replaceChildren(el('div', { class: 'note' }, '第一次開啟要載入約 8 MB 的路網與事故資料，請稍候…'));
+    try { await Engine.init(async (n, ty) => { let r = await fetch('data/' + n); if (!r.ok) r = await fetch(n); if (!r.ok) throw new Error('讀不到資料檔 ' + n); return ty === 'json' ? r.json() : r.arrayBuffer(); }); }
     catch (e) { $('#view').replaceChildren(el('div', { class: 'err', role: 'alert' }, '資料載入失敗：' + e.message + '（請用網址開啟，不要直接點開檔案）')); return; }
   }
   try { PLACES = await call('/places'); } catch (e) { $('#view').replaceChildren(el('div', { class: 'err', role: 'alert' }, e.message)); return; }
